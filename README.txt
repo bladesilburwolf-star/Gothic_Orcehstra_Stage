@@ -5,3 +5,5 @@ First run needs internet to install the Python packages.
 
 Space play/pause, B ring bells, Backspace whole stage, mouse wheel zoom.
 P performance menu, F frame rate counter. Choices are saved in settings.json.
+
+Explore: Left/Right arrows travel, Up or Enter opens a door, Backspace leaves a room.

@@ -44,6 +44,7 @@ void main() {
 FRAG = """#version 120
 uniform sampler2D detail, mirror; uniform vec4 p3d_ColorScale; uniform vec3 camPos;
 uniform float texAmt, shadeAmt, reflectAmt, isFloor;
+uniform vec3 roomLamps, pianoLight;
 varying vec3 pos, nrm; varying vec4 col, clip;
 vec3 lamp(vec3 at, vec3 tint, vec3 n) {
   vec3 d = at - pos; float r = length(d);
@@ -65,6 +66,15 @@ void main() {
   rich *= mix(0.55, 1.0, clamp(pos.z / 2.5 + isFloor, 0.0, 1.0));
   vec3 c = base * mix(plain, rich, shadeAmt);
   c += vec3(1.0, 0.85, 0.6) * pow(max(dot(n, normalize(sun + eye)), 0.0), 40.0) * 0.45 * shadeAmt;
+  if (pos.x < -300.0) {
+    vec3 room = pianoLight * (lamp(vec3(-400.0, -3.0, 9.0), vec3(2.6), n) + lamp(vec3(-412.0, 3.0, 7.0), vec3(1.8), n) + lamp(vec3(-389.0, 2.0, 7.0), vec3(1.8), n));
+    c = c * 0.4 + base * (room + pianoLight * 0.12);
+  } else if (pos.x < -150.0) {
+    vec3 room = roomLamps.x * lamp(vec3(-202.2, 0.0, 4.2), vec3(1.4, 0.9, 0.4), n)
+              + roomLamps.y * lamp(vec3(-209.3, 2.5, 6.0), vec3(2.0, 1.2, 0.6), n)
+              + roomLamps.z * lamp(vec3(-200.0, 2.0, 8.0), vec3(2.2, 1.7, 1.1), n);
+    c = c * 0.45 + base * room;
+  }
   if (isFloor > 0.5 && reflectAmt > 0.0 && n.z > 0.9) {
     vec2 uv = clip.xy / clip.w * 0.5 + 0.5; uv.y = 1.0 - uv.y;
     uv += (t - 0.66) * 0.006 * texAmt;
@@ -95,7 +105,7 @@ class Quality:
         if self.cam: self.cam.reparentTo(app.render); self.cam.node().setCameraMask(HIDE); self.buffer.setClearColor(app.win.getClearColor()); self.buffer.setSort(-100)
         root.setShader(Shader.make(Shader.SL_GLSL, VERT, FRAG))
         root.setShaderInput('detail', texture('grain')); root.setShaderInput('mirror', self.mirror)
-        root.setShaderInput('isFloor', 0.0); root.setShaderInput('camPos', app.camera.getPos())
+        root.setShaderInput('isFloor', 0.0); root.setShaderInput('roomLamps', (1.0, 1.0, 1.0)); root.setShaderInput('pianoLight', (1.0, 0.8, 0.6)); root.setShaderInput('camPos', app.camera.getPos())
         for pattern, kind in (('stone','stone'), ('floor','marble'), ('pivot','metal'), ('belfry','wood')):
             tex = texture(kind)
             for node in root.findAllMatches('**/' + pattern): node.setShaderInput('detail', tex)

@@ -10,6 +10,7 @@ from direct.showbase.ShowBase import ShowBase
 from direct.gui.DirectGui import DirectButton, DirectFrame, DirectSlider, DirectOptionMenu, OnscreenText
 import audio, bloom, scene, stage
 from quality import Quality
+from world import World
 from browser import Browser
 from shapes import ball, box
 
@@ -45,9 +46,10 @@ class App(ShowBase):
         self.accept('f', self.toggle_fps); self.show_fps = False
         self.audio_browser = Browser(self, self.load_audio, ('.mp3', '.ogg', '.wav'))
         self.video_browser = Browser(self, self.load_video, ('.mp4', '.mkv', '.webm', '.avi', '.mov', '.ogv'))
-        self.accept('space', self.play); self.accept('b', self.ring); self.accept('backspace', self.set_view, ['Whole stage'])
+        self.accept('space', self.space); self.accept('b', self.ring); self.accept('backspace', self.back)
         self.accept('wheel_up', self.wheel, [.9]); self.accept('wheel_down', self.wheel, [1.1])
         self.set_bloom(); self.camera.setPos(V(0,13,33)); self.taskMgr.add(self.tick, 'tick')
+        self.world = World(self)
         for path in sys.argv[1:]:
             (self.load_audio if path.lower().endswith(('.mp3','.ogg','.wav')) else self.load_video)(path)
 
@@ -97,6 +99,14 @@ class App(ShowBase):
         self.glow.setShaderInput('strength', float(self.strength)); self.glow.setShaderInput('threshold', float(self.threshold))
         self.glow.setShaderInput('aspect', (self.win.getYSize()/max(1, self.win.getXSize()), 1))
     def toggle_fps(self): self.show_fps = not self.show_fps; self.setFrameRateMeter(self.show_fps)
+    def space(self):
+        if self.world.mode == 'stage': self.play()
+        elif self.world.mode == 'room': self.world.room.play()
+        elif self.world.mode == 'piano': self.world.piano.start()
+    def back(self):
+        if self.world.mode == 'room': self.world.room.stop(); self.world.leave_room()
+        elif self.world.mode == 'piano': self.world.piano.stop(); self.world.leave_room()
+        elif self.world.mode == 'stage': self.set_view('Whole stage')
     def flip(self, attr): setattr(self, attr, not getattr(self, attr))
     def recolor(self): self.tint = (self.tint+1) % len(TINTS); self.root.setColorScale(*TINTS[self.tint])
 
@@ -149,6 +159,11 @@ class App(ShowBase):
         self.zoom = min(1.8, max(.4, self.zoom*f))
 
     def aim(self):
+        if self.world.mode == 'room': return self.world.room.aim()[:2]
+        if self.world.mode == 'piano': return self.world.piano.aim()[:2]
+        if self.world.mode != 'stage':
+            x = 200 + max(-10, min(12, self.world.x))
+            return V(x, 6.5, 19), V(x, 3.4, -1)
         c, off = (0,4,-3), (0,9,36)
         if self.view == 'Screen': c, off = (0,5.6,-12), (0,.5,15)
         elif self.view == 'Bells': c, off = (0,5,5), (0,3,24)
@@ -167,6 +182,7 @@ class App(ShowBase):
 
     def tick(self, task):
         t = time.monotonic(); dt = min(t-self.last, .05); self.last = t
+        self.world.update(dt); self.world.room.update(dt); self.world.piano.update(dt)
         live, hit = set(), 0
         if self.playing and not self.paused:
             now = t-self.start
@@ -180,7 +196,7 @@ class App(ShowBase):
         for key, sec in self.secs.items():
             for i, m in enumerate(sec['players']):
                 m.setY(m.getY() + ((.3+sin(t*9+i)*.1 if key in live else 0)-m.getY())*.25)
-        if self.auto_bells and hit > .97 and max(self.swing) < .25: self.ring()
+        if self.playing and self.auto_bells and hit > .97 and max(self.swing) < .25: self.ring()
         for k, pivot in enumerate(self.bells):
             self.swing[k] *= .985 ** (dt*60)
             pivot.setR((1 if k else -1)*sin(t*4.5)*32*self.swing[k])
@@ -198,7 +214,7 @@ class App(ShowBase):
                 for k, g in enumerate(self.gears): g.setR(g.getR() + dt*(40 if k % 2 == 0 else -70))
         pos, look = self.aim()
         self.camera.setPos(self.camera.getPos()+(pos-self.camera.getPos())*.07); self.look += (look-self.look)*.07; self.camera.lookAt(self.look)
-        self.camLens.setFilmOffset(0, -self.camLens.getFilmSize()[1]*.1)
+        self.camLens.setFilmOffset(0, -self.camLens.getFilmSize()[1]*.1 if self.world.mode == 'stage' else self.camLens.getFilmSize()[1]*self.world.room.aim()[2] if self.world.mode == 'room' else self.camLens.getFilmSize()[1]*self.world.piano.aim()[2] if self.world.mode == 'piano' else 0)
         self.quality.update()
         return task.cont
 
